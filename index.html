@@ -243,10 +243,10 @@ $('t1').onclick=()=>tab(1);$('t2').onclick=()=>tab(2);
 
 function kws(m){return (m.kw||'').split(',').map(s=>s.trim()).filter(Boolean)}
 function pick(m){
-  const ks=kws(m);const list=ks.length?ks:(m.n.length>=2?[m.n]:[]);
+  const ks=kws(m);const dflt=!ks.length;const list=dflt?(m.n.length>=2?[m.n]:[]):ks;
   const used=new Set(),out=[];
   for(const k of list){
-    const c=S.stock.filter(s=>!used.has(s.id)&&s.n.includes(k)).sort((x,y)=>(x.exp||'9999').localeCompare(y.exp||'9999'))[0];
+    const c=S.stock.filter(s=>!used.has(s.id)&&(dflt?(s.n===k||s.n.endsWith(' '+k)):s.n.includes(k))).sort((x,y)=>(x.exp||'9999').localeCompare(y.exp||'9999'))[0];
     if(!c)return null;used.add(c.id);out.push(c);
   }
   return out.length?out:null;
