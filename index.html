@@ -65,11 +65,16 @@ textarea{height:90px;font-size:12px}
     <summary class="hint">백업 / 복원 · 설정</summary>
     <div class="hint">식품안전나라 인증키 (제품명 자동 조회용, 선택)</div>
     <input type="text" id="key" placeholder="인증키 붙여넣기">
+    <div class="hint" style="margin-top:10px">동기화 코드 (여러 기기에 같은 코드를 넣으면 데이터가 공유돼요. 남에게 알려주지 마세요)</div>
+    <div class="row"><input type="text" id="sync" placeholder="코드"><button class="btn" id="gen">랜덤 생성</button></div>
+    <div class="hint" id="syncst"></div>
     <textarea id="bk" placeholder="복원할 때는 여기에 백업 내용을 붙여넣으세요"></textarea>
     <div class="row"><button class="btn" id="exp">백업 복사</button><button class="btn" id="imp">붙여넣은 내용으로 복원</button></div>
   </details>
 </div>
 <div id="cam" hidden style="position:fixed;inset:0;background:#000;z-index:20"><video id="vid" playsinline muted style="width:100%;height:100%;object-fit:cover"></video><div style="position:absolute;left:12%;right:12%;top:40%;height:20%;border:2px solid #fff;border-radius:12px"></div><button class="btn" id="camx" style="position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:12px">닫기</button></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -196,11 +201,36 @@ LA갈비
 불닭볶음면
 수제비`;
 const WF=[['냉장','진로토닉워터 청귤',99],['냉장','토닉',197],['냉장','식혜',207],['냉장','닌니꾸 쯔유',213],['냉장','불닭소스',213],['냉장','커피',224],['냉장','코카-콜라 제로 레몬라임 (2)',240],['냉장','코카-콜라 제로 레몬라임',247],['냉장','콜라',269],['냉장','포카리 스웨트',311],['냉장','콜라',641],['실온','햇반',9],['실온','까르보나라 소스',43],['실온','진비빔면',73],['실온','라면사리',90],['실온','짜파게티',91],['실온','큰컵 불닭볶음면',94],['실온','큰컵 불닭볶음면',94],['실온','아르벨라 스파게티',98],['실온','육개장사발면',122],['실온','얼큰한너구리',126],['실온','멸치칼국수',126],['실온','꼬깔콘 군옥수수맛',136],['실온','라면사리',142],['실온','신라면',153],['실온','버터와플',153],['실온','불닭볶음면',155],['실온','크라운산도 딸기',241],['실온','비비고 사골곰탕',285],['실온','누룽지',330],['실온','런처미트',459],['실온','동서 한잔용보리차',628],['실온','참치캔',1388],['실온','참치캔',null]];
+const FB_CONFIG={databaseURL:"https://roulette-d9a12-default-rtdb.asia-southeast1.firebasedatabase.app/"};
 const KEY='fridge-v1';
 let S={menus:SEED.split('\n').map(n=>({n:n.trim(),last:null})).filter(m=>m.n),stock:[],log:[]};
 try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&p.menus)S=p}}catch(e){}
 const $=id=>document.getElementById(id);
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+function norm(p){p.menus=p.menus||[];p.stock=p.stock||[];p.log=p.log||[];p.codes=p.codes||{};return p}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+let ref=null,pushT=0;
+function setSt(t){const e=$('syncst');if(e)e.textContent=t}
+function syncCode(){try{return localStorage.getItem('fridge-sync')||''}catch(e){return ''}}
+function push(){if(!ref)return;clearTimeout(pushT);pushT=setTimeout(()=>{ref.set(JSON.parse(JSON.stringify(S))).catch(()=>setSt('동기화 실패 (권한 확인)'))},500)}
+const save=()=>{S.ts=Date.now();persist();push()};
+function connect(){
+  if(ref){ref.off();ref=null}
+  const c=syncCode();
+  if(!c){setSt('동기화 꺼짐');return}
+  if(!window.firebase||!FB_CONFIG.databaseURL){setSt('Firebase 설정이 없거나 이 페이지에서는 동기화할 수 없어요');return}
+  try{
+    if(!firebase.apps.length)firebase.initializeApp(FB_CONFIG);
+    ref=firebase.database().ref('fridge/'+c);
+    ref.on('value',snap=>{
+      const r=snap.val();
+      if(!r){setSt('동기화 연결됨');push();return}
+      const rt=r.ts||0,lt=S.ts||0;
+      if(rt>lt){S=norm(r);persist();renderMenus();renderStock();setSt('동기화됨 · 최신 데이터를 받았어요')}
+      else if(rt<lt){setSt('동기화 연결됨');push()}
+      else setSt('동기화됨')
+    },()=>setSt('동기화 오류 (데이터베이스 규칙 확인)'));
+  }catch(e){setSt('동기화 오류')}
+}
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const today=()=>iso(new Date());
 const dday=e=>Math.round((new Date(e+'T00:00')-new Date(today()+'T00:00'))/864e5);
@@ -329,6 +359,10 @@ $('scan').onclick=startScan;$('camx').onclick=stopScan;
 $('sb').onchange=async()=>{const c=$('sb').value.trim();if(c.length<8)return;const n=await lookup(c);if(n&&!$('sn').value)$('sn').value=n};
 try{$('key').value=localStorage.getItem('fridge-key')||''}catch(e){}
 $('key').onchange=()=>{try{localStorage.setItem('fridge-key',$('key').value.trim())}catch(e){}toast('저장했어요')};
+$('sync').value=syncCode();
+$('sync').onchange=()=>{try{localStorage.setItem('fridge-sync',$('sync').value.trim())}catch(e){}connect()};
+$('gen').onclick=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789',b=new Uint8Array(20);crypto.getRandomValues(b);$('sync').value=[...b].map(x=>a[x%a.length]).join('');$('sync').onchange()};
+connect();
 $('exp').onclick=async()=>{
   const j=JSON.stringify(S);$('bk').value=j;
   try{await navigator.clipboard.writeText(j);toast('복사했어요')}catch(e){$('bk').select();toast('직접 복사해 주세요')}
