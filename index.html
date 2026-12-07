@@ -394,15 +394,36 @@ $('imp').onclick=()=>{
 /* ===== 쿠폰 ===== */
 let cImg='',cTok=0,tess=null,topOff=false;
 function loadTess(){return tess||(tess=new Promise((ok,ng)=>{const e=document.createElement('script');e.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';e.onload=ok;e.onerror=()=>{tess=null;ng()};document.head.appendChild(e)}))}
-function shrink(bm,max){const k=Math.min(1,max/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return c}
-function parseCoupon(t){
-  const lines=t.split('\n').map(s=>s.trim()).filter(Boolean);
+function shrink(bm,max,gray){const k=Math.min(1,max/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);const x=c.getContext('2d');if(gray)x.filter='grayscale(1) contrast(1.5)';x.drawImage(bm,0,0,c.width,c.height);return c}
+const BRANDS=['스타벅스','메가커피','메가MGC커피','컴포즈커피','이디야','투썸플레이스','빽다방','할리스','폴바셋','파스쿠찌','탐앤탐스','공차','설빙','배스킨라빈스','베스킨라빈스','하겐다즈','나뚜루','던킨','파리바게뜨','파리바게트','뚜레쥬르','맥도날드','버거킹','롯데리아','맘스터치','KFC','서브웨이','도미노피자','피자헛','파파존스','BBQ','BHC','교촌치킨','굽네치킨','네네치킨','처갓집','GS25','CU','세븐일레븐','이마트24','올리브영','다이소','이마트','롯데마트','홈플러스','배달의민족','쿠팡이츠','CGV','롯데시네마','메가박스','교보문고','알라딘','카카오'];
+const nz=s=>s.toLowerCase().replace(/[^가-힣a-z0-9]/g,'');
+function lev(a,b){const d=Array.from({length:b.length+1},(_,j)=>j);for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
+function findBrand(ns){
+  for(const b of BRANDS){const k=nz(b);if(k.length<=3?ns.some(n=>n===k):ns.some(n=>n.includes(k)))return b}
+  for(const b of BRANDS){const k=nz(b);if(k.length<4)continue;
+    for(const n of ns)for(let i=0;i+k.length<=n.length;i++)if(lev(n.slice(i,i+k.length),k)<=1)return b}
+  return '';
+}
+function parseCoupon(t,ocr){
+  const L=(ocr&&ocr.length?ocr.map(l=>({t:(l.text||'').trim(),c:l.confidence==null?100:l.confidence})):t.split('\n').map(s=>({t:s.trim(),c:100}))).filter(x=>x.t);
+  const lines=L.map(x=>x.t);
   const re=/(20\d{2}|\d{2})[.\-\/년](\d{1,2})[.\-\/월](\d{1,2})/g;
   const get=s=>{const o=[];let m;re.lastIndex=0;while((m=re.exec(s.replace(/\s/g,'')))){let y=+m[1];if(y<100)y+=2000;const mo=+m[2],d=+m[3];if(mo>=1&&mo<=12&&d>=1&&d<=31)o.push(y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0'))}return o};
   let exp='';
   for(let i=0;i<lines.length&&!exp;i++){if(/유효|사용기|만료|기한|까지|~/.test(lines[i].replace(/\s/g,''))){const a=get(lines[i]+' '+(lines[i+1]||''));if(a.length)exp=a[a.length-1]}}
   if(!exp){const a=lines.flatMap(get).sort();if(a.length)exp=a[a.length-1]}
-  const name=lines.find(l=>l.length>=3&&!/\d{4}|유효|사용|교환|바코드|쿠폰|주문|기한|까지|선물/.test(l.replace(/\s/g,''))&&/[가-힣A-Za-z]/.test(l))||'';
+  // 이름: 깨진 글자(특수기호 위주) 줄은 버리고, 브랜드 사전·교환처 라벨·상품명 줄을 조합
+  const clean=s=>s.replace(/[^가-힣A-Za-z0-9 &+.()\-\[\]]/g,'').replace(/\s+/g,' ').trim();
+  const good=s=>{const c=s.replace(/\s/g,'');return c.length>=2&&(c.match(/[가-힣A-Za-z0-9]/g)||[]).length/c.length>=.75&&/[가-힣A-Za-z]{2}/.test(c)};
+  const bad=/\d{4}|유효|사용|교환|바코드|쿠폰|주문|기한|까지|선물|도착|보낸|받는|메시지|안내|유의|환불|문의|번호|기프티콘|금액|상품권/;
+  const brand=findBrand(lines.map(nz));
+  let lab='';for(const l of lines){const m=l.match(/(?:교환처|사용처|브랜드)\s*[:：]?\s*(.+)/);if(m&&good(m[1])){lab=clean(m[1]);break}}
+  const bk=nz(brand),isB=x=>{if(!bk)return false;const n=nz(x.t);return(n.includes(bk)&&n.length<=bk.length+3)||lev(n,bk)<=1};
+  const prod=L.find(x=>{const c=x.t.replace(/\s/g,'');return c.length>=3&&x.c>=50&&!bad.test(c)&&good(x.t)&&!isB(x)});
+  const pn=prod?clean(prod.t):'';
+  let name=pn;
+  if(brand)name=!pn?brand:(nz(pn).includes(nz(brand))?pn:brand+' '+pn);
+  else if(!pn)name=lab;
   return{exp,name:name.slice(0,40)};
 }
 $('cpick').onclick=()=>$('cf').click();
@@ -415,11 +436,11 @@ $('cf').onchange=async e=>{
     cImg=shrink(bm,1000).toDataURL('image/jpeg',.6);$('cp').src=cImg;$('cp').hidden=false;
     $('cst').textContent='유효기간 읽는 중… (처음엔 언어 데이터를 받느라 1분 정도 걸릴 수 있어요)';
     await loadTess();
-    const r=await Tesseract.recognize(shrink(bm,1600),'kor+eng');
+    const r=await Tesseract.recognize(shrink(bm,1600,true),'kor+eng');
     if(my!==cTok)return;
-    const p=parseCoupon(r.data.text||'');
+    const p=parseCoupon(r.data.text||'',r.data.lines);
     if(p.name)$('cn').value=p.name;if(p.exp)$('cd').value=p.exp;
-    $('cst').textContent=p.exp?'읽은 내용이 맞는지 확인하고 저장하세요.':'유효기간을 못 읽었어요. 직접 입력해 주세요.';
+    $('cst').textContent=!p.exp?'유효기간을 못 읽었어요. 직접 입력해 주세요.':!p.name?'이름을 못 읽었어요. 직접 입력해 주세요.':'읽은 내용이 맞는지 확인하고 저장하세요.';
   }catch(er){if(my===cTok)$('cst').textContent=cImg?'자동 인식에 실패했어요. 이름과 유효기간을 직접 입력해 주세요.':'사진을 열 수 없어요.'}
 };
 $('csave').onclick=()=>{
