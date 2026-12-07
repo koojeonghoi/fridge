@@ -425,7 +425,7 @@ $('cf').onchange=async e=>{
 $('csave').onclick=()=>{
   const n=$('cn').value.trim(),d=$('cd').value;
   if(!cImg||!n||!d){toast('사진, 이름, 유효기간을 모두 채워 주세요');return}
-  S.coupons.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),n,exp:d,img:cImg});
+  S.coupons.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),n,exp:d,img:cImg,saved:today()});
   cImg='';cTok++;$('cp').hidden=true;$('cp').removeAttribute('src');$('cn').value='';$('cd').value='';
   $('cst').textContent='기프티콘 사진을 고르면 유효기간과 이름을 읽어 채워줘요. 틀리면 고쳐서 저장하세요.';
   save();renderCoupons();toast('쿠폰을 등록했어요');
@@ -438,7 +438,7 @@ function gcal(c){
 }
 function cRow(c){
   const b=cBadge(c);
-  return `<div class="item ${c.used?'used':''}"><img class="thumb" src="${c.img}" data-big="${c.id}"><div class="nm"><b>${esc(c.n)}</b><small>${esc(c.exp)}까지</small></div>${c.used?'':`<span class="badge ${b.c}">${b.t}</span>`}<button class="btn" data-cu="${c.id}">${c.used?'되돌리기':'사용'}</button>${c.used?'':`<button class="x" data-cal="${c.id}" title="캘린더 알림">📅</button>`}<button class="x" data-cdel="${c.id}">${armed==='c'+c.id?'삭제?':'✕'}</button></div>`;
+  return `<div class="item ${c.used?'used':''}"><img class="thumb" src="${c.img}" data-big="${c.id}"><div class="nm"><b>${esc(c.n)}</b><small>${esc(c.exp)}까지${c.saved?' · 저장 '+esc(c.saved):''}</small></div>${c.used?'':`<span class="badge ${b.c}">${b.t}</span>`}<button class="btn" data-cu="${c.id}">${c.used?'되돌리기':'사용'}</button>${c.used?'':`<button class="x" data-cal="${c.id}" title="캘린더 알림">📅</button>`}<button class="x" data-cdel="${c.id}">${armed==='c'+c.id?'삭제?':'✕'}</button></div>`;
 }
 function renderCoupons(){
   const by=(x,y)=>x.exp.localeCompare(y.exp);
